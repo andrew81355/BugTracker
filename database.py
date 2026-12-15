@@ -72,3 +72,17 @@ def get_open_bugs():
     with closing(connect_database()) as connection:
         rows = connection.execute("SELECT * FROM bugs WHERE status = ? ORDER BY id", ("Open",))
         return [dict(row) for row in rows]
+def search_bugs(bugs, query, severity, category, status):
+    results = []
+    query = query.strip().casefold()  # lowcase and remove whitespace
+    for bug in bugs:
+        if query not in bug["description"].casefold():
+            continue
+        if severity != "All" and bug["severity"] != severity:  # all - any severity
+            continue
+        if category != "All" and bug["category"] != category: # filter by category
+            continue
+        if status != "All" and bug["status"] != status:
+            continue
+        results.append(bug)
+    return results

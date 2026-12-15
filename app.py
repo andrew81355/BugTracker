@@ -23,7 +23,18 @@ def bug_reports():
     if not bugs:
         st.info("No saved bugs yet.")
         return
-    st.dataframe(bugs, hide_index=True)
+   query = st.text_input("Search descriptions")
+    severities = sorted({bug["severity"] for bug in bugs})  # severity levels
+    categories = sorted({bug["category"] for bug in bugs})
+    left, middle, right = st.columns(3)
+    severity = left.selectbox("Severity", ["All"] + severities)  # choose severity level
+    category = middle.selectbox("Category", ["All"] + categories)
+    status = right.selectbox("Status", ["All", "Open", "Resolved"])
+    matches = db.search_bugs(bugs, query, severity, category, status)  # apply filters
+    if not matches:
+        st.info("No matching reports.")
+        return
+    st.dataframe(matches, hide_index=True)
 
 page = st.sidebar.radio('Navigation', ['Code analysis', 'Bug analyzer', 'Bug reports'])#menu at left select 1 of 3 pages
 if page == 'Code analysis':
