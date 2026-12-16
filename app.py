@@ -1,5 +1,6 @@
 import streamlit as st
 import database as db
+import bug_detect
 st.set_page_config(page_title="BugTracker") # browser tab title
 db.create_database()
 st.title("BugTracker")
@@ -9,8 +10,14 @@ def code_analysis():
     st.header('Code analysis')
     st.write('Upload py file to analyze code for bugs)')
     upload = st.file_uploader("Python file", type=["py"])
-    if upload is not None:
-        st.text(f"{upload.name} · {upload.size} bytes")
+    if upload is None:
+        return
+    try:
+        code = bug_detect.read_python_file(upload.name, upload.getvalue())
+    except ValueError as error:
+        st.error(str(error))
+        return
+    st.caption(f"{len(code.splitlines())} lines · {upload.size} bytes")  # show size of file
 def bug_analyzer():
     st.header('Bug analyzer')
     st.write('Describe bug to predict sevirity')
