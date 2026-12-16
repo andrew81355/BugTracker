@@ -86,3 +86,12 @@ def search_bugs(bugs, query, severity, category, status):
             continue
         results.append(bug)
     return results
+def update_status(bug_id, status):
+    if status not in ("Open", "Resolved"):
+        raise ValueError("Invalid status.")
+    with closing(connect_database()) as connection:
+        updated = connection.execute("UPDATE bugs SET status = ? WHERE id = ?", (status, bug_id)).rowcount #count of rows changed
+        if updated:
+            clear_priorities(connection)
+        connection.commit()
+        return updated == 1

@@ -35,7 +35,17 @@ def bug_reports():
         st.info("No matching reports.")
         return
     st.dataframe(matches, hide_index=True)
-
+    reports = {bug["id"]: bug for bug in matches}  # dict of bugs with id as key
+    bug_id = st.selectbox("Report ID", list(reports))  # choose id from filtered reports
+    report = reports[bug_id]
+    st.text(report["title"])
+    if report["status"] == "Open":
+        new_status = "Resolved" #get new status
+    else:
+        new_status = "Open"
+    if st.button(f"Mark as {new_status}", key=f"status_{bug_id}"):
+        db.update_status(bug_id, new_status) # change in db if clicked
+        st.rerun()
 page = st.sidebar.radio('Navigation', ['Code analysis', 'Bug analyzer', 'Bug reports'])#menu at left select 1 of 3 pages
 if page == 'Code analysis':
     code_analysis()
