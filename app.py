@@ -46,6 +46,10 @@ def bug_reports():
     if st.button(f"Mark as {new_status}", key=f"status_{bug_id}"):
         db.update_status(bug_id, new_status) # change in db if clicked
         st.rerun()
+    confirm = st.checkbox(f"Confirm deletion of bug report #{bug_id}")
+    if st.button("Delete bug report", disabled=not confirm) and confirm:  # same as enabled=confirm
+        db.delete_bug(bug_id)
+        st.rerun()
 page = st.sidebar.radio('Navigation', ['Code analysis', 'Bug analyzer', 'Bug reports'])#menu at left select 1 of 3 pages
 if page == 'Code analysis':
     code_analysis()
