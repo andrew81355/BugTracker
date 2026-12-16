@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 MAX_BYTES = 100 * 1024
 
 
@@ -14,3 +17,44 @@ def read_python_file(name, data):
     if not code.strip() or "\x00" in code:
         raise ValueError("Choose a non-empty Python text file.")
     return code
+def run_ruff(code):
+    command = [
+        sys.executable, "-I", "-m", "ruff", "check",
+        "--isolated", "--no-cache",
+        "--select", "E9,F,B",
+        "--output-format", "json", "-",
+    ]
+    try:
+        result = subprocess.run(
+            command,
+            input=code,
+            encoding="utf-8",
+            capture_output=True,
+            check=False,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError("Ruff could not start or timed out.") from None 
+    if result.returncode not in (0, 1):
+        raise RuntimeError("Ruff failed. Check the installation.")
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError("Ruff returned invalid JSON.") from None
+def parse_ruff(results, file_name):
+    issues = []
+    for item in results:
+        location = item["location"]
+        issue = {
+            "source": "Ruff",
+            "title": item["code"],
+            "description": item["message"],
+            "line_number": location["row"],
+            "file_name": file_name,
+            "severity": "Unrated",
+            "category": "Other",
+        }
+        if item.get("fix"):
+            issue["suggested_fix"] = item["fix"]["message"]
+        issues.append(issue)
+    return issues

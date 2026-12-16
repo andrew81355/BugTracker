@@ -5,12 +5,20 @@ st.set_page_config(page_title="BugTracker") # browser tab title
 db.create_database()
 st.title("BugTracker")
 st.write("Find bugs in you code, suggest fixes or explain bug you are facing)")
+def save_button(bug, label, key):
+    if "saved_id" in bug:
+        st.success(f"Saved report #{bug['saved_id']}.")  #show confirmation if saved
+        return
+    if st.button(label, key=key):
+        bug["saved_id"] = db.save_bug(bug)
+        st.rerun()
 #3 pages
 def code_analysis():
     st.header('Code analysis')
     st.write('Upload py file to analyze code for bugs)')
     upload = st.file_uploader("Python file", type=["py"])
     if upload is None:
+        st.session_state.pop("scan", None)
         return
     try:
         code = bug_detect.read_python_file(upload.name, upload.getvalue())
@@ -18,6 +26,30 @@ def code_analysis():
         st.error(str(error))
         return
     st.caption(f"{len(code.splitlines())} lines · {upload.size} bytes")  # show size of file
+    state = st.session_state
+    current_file = (upload.name, code)
+    if state.get("scan", {}).get("file") != current_file:
+        state.pop("scan", None) # delete old scan result
+    if st.button("Scan Code"): 
+        state.pop("scan", None)
+        try:
+            messages = bug_detector.run_ruff(code)
+            issues = bug_detector.parse_ruff(messages, upload.name)
+            state.scan = {"file": current_file, "ruff": issues}
+        except RuntimeError as error:
+            st.error(str(error))
+    if "scan" not in state:
+        return
+    st.subheader("Ruff findings")
+    if state.scan["ruff"]: # if there are issues
+        issues = state.scan["ruff"]
+        st.dataframe(issues, hide_index=True)  # show all issues by ruff in table
+        number = st.selectbox("Ruff finding number", range(1, len(issues) + 1)) # select issue number
+        issue = issues[number - 1]
+        st.text(f"Line {issue['line_number']} · {issue['description']}")  # show description of issue
+        save_button(issue, "Save Ruff finding", f"ruff_{number}")  # save issue to db
+    else:
+        st.success("Ruff found no issues.")
 def bug_analyzer():
     st.header('Bug analyzer')
     st.write('Describe bug to predict sevirity')
