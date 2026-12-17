@@ -12,7 +12,7 @@ SEVERITIES = ["Critical", "High", "Medium", "Low"]
 CATEGORIES = [
     "Logic", "Security", "Performance", "Database", "Authentication", "User Interface", "Other",
 ]
-TEXT = {"type": "string", "pattern": r"\S"} 
+TEXT = {"type": "string"}
 ANALYSIS_FIELDS = { 
     "severity": {"type": "string", "enum": SEVERITIES},
     "category": {"type": "string", "enum": CATEGORIES},
@@ -43,7 +43,7 @@ def check_secrets(text):
         r"(?i)\b(?:bearer|basic)\s+[\w./+=-]{8,}",
         r"-----BEGIN [\w ]*PRIVATE KEY-----",
         r"(?:AIza|gh[pousr]_|github_pat_|sk-|AKIA)[\w-]{12,}",
-        r"\w+://[^/\s:]+:[^/\s@]+@",
+        r"\b\w+://[^/\s:]+:[^/\s@]+@",
         r"\beyJ[\w-]+\.[\w-]+\.[\w-]+", 
     ]
     for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"): 
@@ -61,7 +61,17 @@ def object_schema(fields):
         "additionalProperties": False,
     }
 
-
+def validate_values(value):
+    if isinstance(value, dict):
+        for field in value.values():
+            validate_values(field)
+    elif isinstance(value, list):
+        for item in value:
+            validate_values(item)
+    elif isinstance(value, str) and not value.strip():
+        raise ValueError("Gemini returned an empty field.")
+    elif isinstance(value, float):
+        raise ValueError("Gemini returned a non-integer number.")
 # read model response and return if it apply  schema
 def parse_response(text, schema):
     if not isinstance(text, str) or not text.strip():
@@ -157,3 +167,30 @@ def analyze_bug(description, bugs=()):
     report["description"] = description
     report["source"] = "Gemini"
     return report
+def prioritize_bugs(bugs):
+    if not 1 <= len(bugs) <= 20: 
+        raise ValueError("Select 1 to 20 open reports.") 
+    summaries = [] 
+    ids = []
+    for bug in bugs:
+        if bug["status"] != "Open":
+            raise ValueError("Only open reports can be prioritized.")
+        check_secrets(bug["description"])
+        ids.append(bug["id"]) 
+        summaries.append({
+            "id": bug["id"], 
+            "title": bug["title"],
+            "description": bug["description"][:600],
+            "severity": bug["severity"],
+            "category": bug["category"],
+        })
+    task = (
+        "####"
+    )
+    item = object_schema({"id": {"type": "integer", "enum": ids}, "reason": TEXT})
+    schema = object_schema({"ranking": {"type": "array", "items": item}})
+    ranking = ask_gemini(task, {"reports": summaries}, schema)["ranking"]
+    order = [entry["id"] for entry in ranking]
+    if any(type(number) is not int for number in order) or sorted(order) != sorted(ids):
+        raise ValueError("Gemini returned an incomplete or repeated ranking.")
+    return ranking 
