@@ -49,13 +49,20 @@ def test_description_changes(app, monkeypatch):
         "explanation": "Login is blocked.",
         "possible_cause": "Unknown",
         "suggested_fix": "Check the logs.",
+        "steps": "Submit login form", 
+        "expected_result": "Dashboard",
+        "actual_result": "Error",
         "source": "Gemini",
     }
     analyze = Mock(return_value=report)
     monkeypatch.setattr(ai, "analyze_bug", analyze)
     app.sidebar.radio[0].set_value("Bug analyzer").run()
+    click(app, "Show Result")
+    analyze.assert_not_called()
     app.text_area[0].set_value("Login fails").run()
     click(app, "Show Result")
+    assert app.subheader[0].value == "Generated Bug Report"
+    assert any("Submit login form" in field.value for field in app.text)
     click(app, "Save Bug Report") 
     analyze.assert_called_once()
     assert db.get_all_bugs()[0]["title"] == "Login error" 
