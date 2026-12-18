@@ -8,6 +8,7 @@ import database as db
 
 @pytest.fixture
 def app(tmp_path, monkeypatch):
+    monkeypatch.setattr(ai, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "test.db") 
     monkeypatch.delenv("GEMINI_API_KEY", raising=False) 
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False) 
@@ -36,7 +37,7 @@ def test_scan_and_manage(app):
     click(app, "Mark as Open")
     assert db.get_open_bugs()
     app.checkbox[0].check().run()
-    click(app, "Delete report")
+    click(app, "Delete bug report")
     assert not db.get_all_bugs() and not app.exception 
 
 

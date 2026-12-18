@@ -4,9 +4,10 @@ import json
 from pathlib import Path
 from google import genai
 import httpx
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 import jsonschema
-load_dotenv(Path(__file__).with_name(".env"), interpolate=False)
+
+ENV_FILE = Path(__file__).with_name(".env")
 
 SEVERITIES = ["Critical", "High", "Medium", "Low"] 
 CATEGORIES = [
@@ -32,11 +33,24 @@ ANALYSIS_TASK = (
     #
     #
 )
+
+def read_config():
+    try:
+        values = dotenv_values(ENV_FILE, encoding="utf-8-sig", interpolate=False)
+    except (OSError, UnicodeError):
+        raise ValueError("Check that .env is readable and saved as UTF-8.") from None
+    return {
+        name: (os.getenv(name) or values.get(name) or "").strip()
+        for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL")
+    }
+
+
 def get_settings():
-    key = os.getenv("GEMINI_API_KEY", "").strip() or os.getenv("GOOGLE_API_KEY", "").strip()
-    model = os.getenv("GEMINI_MODEL", "gemini-flash-latest").strip()
+    config = read_config()
+    key = config["GEMINI_API_KEY"] or config["GOOGLE_API_KEY"]
+    model = config["GEMINI_MODEL"] or "gemini-flash-latest"
     if not key:
-        raise ValueError("Set GEMINI_API_KEY in .env or your environment and restart the app.")
+        raise ValueError("Set GEMINI_API_KEY in .env next to app.py, save the file and try again.")
     if not re.fullmatch(r"gemini-[a-z0-9.-]*flash[a-z0-9.-]*", model):
         raise ValueError("Set GEMINI_MODEL to a Gemini Flash model name.")
     return key, model
@@ -52,8 +66,9 @@ def check_secrets(text):
         r"\b\w+://[^/\s:]+:[^/\s@]+@",
         r"\beyJ[\w-]+\.[\w-]+\.[\w-]+", 
     ]
-    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"): 
-        key = os.getenv(name, "").strip()
+    config = read_config()
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        key = config[name]
         if key and key in text:
             raise ValueError("Remove credentials before sending data to Gemini.")
     for pattern in patterns:
@@ -120,17 +135,30 @@ def ask_gemini(task, data, schema):
         "response_json_schema": schema,
     }
     try:  # make 1 response max 30 sec
-        with genai.Client(api_key=key, http_options={"timeout": 30000}) as client:
+        with genai.Client(api_key=key, http_options={
+            "timeout": 30000, "retry_options": {"attempts": 1},
+        }) as client:
             response = client.models.generate_content(
                 model=model,
                 contents=json.dumps(data, ensure_ascii=False), #send data as json
                 config=config,
             )
     except genai.errors.APIError as error:
+        if error.code == 402:
+            raise ValueError(
+                "Gemini payment required (HTTP 402). Check your project's prepaid balance "
+                "in Google AI Studio: https://aistudio.google.com/projects"
+            ) from None
+        if error.code == 404:
+            raise ValueError("Gemini model unavailable. Check GEMINI_MODEL in .env.") from None
         if error.code == 429:
             raise ValueError("Gemini quota exceeded. Retry later or check your quota.") from None
-        raise ValueError("Gemini request failed. Check your API key, model and access.") from None 
-    except (httpx.HTTPError, OSError, ValueError):.
+        if error.code == 400 and "location" in str(error).lower():
+            raise ValueError("Gemini API is unavailable in your current location.") from None
+        raise ValueError(f"Gemini request failed (HTTP {error.code}). Check your API key and access.") from None
+    except httpx.TimeoutException:
+        raise ValueError("Gemini timed out. Check your connection and try again.") from None
+    except (httpx.HTTPError, OSError, ValueError):
         raise ValueError("Could not reach Gemini. Check your connection and settings.") from None
     if not response.candidates or response.candidates[0].finish_reason != "STOP":
         raise ValueError("Gemini blocked or did not finish the response.")

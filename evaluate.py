@@ -2,7 +2,7 @@ import argparse
 import json 
 from time import perf_counter
 import ai_analysis as ai
-import bug_detector as detector
+import bug_detect as detector
 
 CODE_CASES = [
     ("print(missing)", ["F821"], "Undefined name on line 1. Define it before use."),

@@ -1,6 +1,5 @@
 import json
 import subprocess
-import sys
 MAX_BYTES = 100 * 1024
 
 
@@ -18,8 +17,13 @@ def read_python_file(name, data):
         raise ValueError("Choose a non-empty Python text file.")
     return code
 def run_ruff(code):
+    try:
+        from ruff import find_ruff_bin
+        ruff = find_ruff_bin()
+    except (ImportError, FileNotFoundError):
+        raise RuntimeError("Ruff is missing. Install it with python -m pip install ruff.") from None
     command = [
-        sys.executable, "-I", "-m", "ruff", "check",
+        ruff, "check",
         "--isolated", "--no-cache",
         "--select", "E9,F,B",
         "--output-format", "json", "-",
@@ -35,7 +39,7 @@ def run_ruff(code):
         )
     except (OSError, subprocess.TimeoutExpired):
         raise RuntimeError("Ruff could not start or timed out.") from None 
-    if result.returncode not in (0, 1):
+    if result.returncode not in (0, 1) or not result.stdout.strip():
         raise RuntimeError("Ruff failed. Check the installation.")
     try:
         return json.loads(result.stdout)

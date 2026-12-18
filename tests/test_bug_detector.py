@@ -1,6 +1,6 @@
 import pytest
 
-import bug_detector as detector
+import bug_detect as detector
 
 
 

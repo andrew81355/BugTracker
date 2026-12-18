@@ -20,7 +20,7 @@ def show_findings(issues, source):
     issue = issues[number - 1] 
     st.text(f"Line {issue['line_number']} · {issue['description']}")
     if "explanation" in issue: 
-        show_analysis(issue).
+        show_analysis(issue)
     save_button(issue, f"Save {source} finding", f"{source}_{number}") 
 #3 pages
 def code_analysis():
@@ -43,8 +43,8 @@ def code_analysis():
     if st.button("Scan Code"): 
         state.pop("scan", None)
         try:
-            messages = bug_detector.run_ruff(code)
-            issues = bug_detector.parse_ruff(messages, upload.name)
+            messages = bug_detect.run_ruff(code)
+            issues = bug_detect.parse_ruff(messages, upload.name)
             state.scan = {"file": current_file, "ruff": issues}
         except RuntimeError as error:
             st.error(str(error))

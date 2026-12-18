@@ -17,7 +17,8 @@ def assessment():
 
 
 @pytest.fixture
-def offline(monkeypatch):
+def offline(monkeypatch, tmp_path):
+    monkeypatch.setattr(ai, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setenv("GEMINI_API_KEY", "offline-fixture")
     monkeypatch.setenv("GEMINI_MODEL", "gemini-flash-latest") 
     original_client = ai.genai.Client
@@ -36,6 +37,23 @@ def offline(monkeypatch):
 
     monkeypatch.setattr(ai.genai, "Client", make_client)
     return fake
+
+
+def test_reload_settings(monkeypatch, tmp_path):
+    path = tmp_path / ".env"
+    monkeypatch.setattr(ai, "ENV_FILE", path)
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
+        ai.get_settings()
+    path.write_text("GEMINI_API_KEY=first-test-key", encoding="utf-8-sig")
+    assert ai.get_settings() == ("first-test-key", "gemini-flash-latest")
+    with pytest.raises(ValueError, match="credentials"):
+        ai.check_secrets("first-test-key")
+    path.write_text("GOOGLE_API_KEY=second-test-key", encoding="utf-8")
+    assert ai.get_settings()[0] == "second-test-key"
+    monkeypatch.setenv("GEMINI_API_KEY", "override")
+    assert ai.get_settings()[0] == "override"
 
 
 def test_response_validation():
@@ -70,6 +88,13 @@ def test_api_error(offline):
     with pytest.raises(ValueError, match="Gemini request failed") as error:
         ai.analyze_bug("Login fails")
     assert "offline-fixture" not in str(error.value)
+
+def test_prepaid_balance(offline):
+    offline["status"] = 402
+    with pytest.raises(ValueError, match="402.*prepaid balance"):
+        ai.analyze_bug("Login fails")
+    assert len(offline["calls"]) == 1
+
 
 def test_duplicate_candidates(offline):
     bugs = [{"id": i, "title": "Login", "description": "Fails"} for i in range(1, 10)]

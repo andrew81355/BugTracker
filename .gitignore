@@ -1,0 +1,64 @@
+# Local credentials
+.env
+.env.*
+*.env
+!.env.example
+.streamlit/secrets.toml
+.streamlit/secrets.toml.*
+.streamlit/credentials.toml
+credentials.json
+service_account*.json
+service-account*.json
+client_secret*.json
+*.pem
+*.key
+
+# Python environments and generated files
+.venv/
+.venv-*/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.pyc.*
+*.egg
+*.egg-info/
+build/
+dist/
+
+# Test, lint and coverage caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.tox/
+.nox/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+coverage.json
+
+# Local SQLite data and journals
+*.db
+*.db-*
+*.db.bak*
+*.db.backup*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Logs, editors and OS files
+*.log
+*.log.*
+*.tmp
+*.swp
+*.swo
+*~
+.vs/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
