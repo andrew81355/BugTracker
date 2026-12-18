@@ -1,10 +1,10 @@
 # BugTracker
 
-Приложение на Streamlit для проверки Python-файлов с помощью Ruff. Отчёты и их статусы хранятся локально в SQLite.
+A Streamlit application for linting Python files using Ruff. Reports and their statuses are stored locally in SQLite.
 
-## Запуск в Windows
+## Running on Windows
 
-В папке проекта запустите следующие команды в PowerShell.
+In the project folder, run the following commands in PowerShell:
 
 ```powershell
 python -m venv .venv
@@ -12,10 +12,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Для повторного запуска достаточно последней команды.
+For subsequent runs, you only need the last command.
 
-## Gemini (по желанию)
+## Gemini (Optional)
 
-Для анализа кода, описания ошибок и расстановки приоритетов укажите `GEMINI_API_KEY` в файле `.env` рядом с `app.py`. Если файла нет, скопируйте `.env.example` в `.env`.
-
-Ruff работает без ключа. При использовании Gemini выбранные данные отправляются в Google.
+For code analysis, error descriptions, and prioritization, set `GEMINI_API_KEY` in a `.env`
