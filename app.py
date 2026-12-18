@@ -2,6 +2,7 @@ import streamlit as st
 import database as db
 import bug_detect
 import ai_analysis as ai
+import pandas as pd
 st.set_page_config(page_title="BugTracker") # browser tab title
 db.create_database()
 st.title("BugTracker")
@@ -25,7 +26,7 @@ def show_findings(issues, source):
 def code_analysis():
     st.header('Code analysis')
     st.write('Upload py file to analyze code for bugs)')
-    upload = st.file_uploader("Python file", type=["py"])
+    upload = st.file_uploader("Python file (up to 100 KiB, UTF-8)", type=["py"], max_upload_size=1)
     if upload is None:
         st.session_state.pop("scan", None)
         return
@@ -112,13 +113,33 @@ def bug_analyzer():
             label = field.replace("_", " ").capitalize()
             st.text(f"{label}: {value}")
     save_button(report, "Save Bug Report", "save_report")
+def show_statistics(bugs):
+    total = len(bugs)
+    opened = sum(bug["status"] == "Open" for bug in bugs) 
+    first, second, third = st.columns(3)
+    first.metric("Total bugs", total)  
+    second.metric("Open", opened) 
+    third.metric("Resolved", total - opened) 
+    if not bugs:
+        return
+    with st.expander("Statistics"):
+        data = pd.DataFrame(bugs) 
+        severity = data["severity"].value_counts() 
+        dates = data["created_at"].str[:10] 
+        st.subheader("Bugs by Severity")  # 1 graph
+        st.bar_chart(severity)  # quantity by levels
+        st.subheader("Bugs by Date")  # 2 graph
+        st.bar_chart(dates.value_counts().sort_index())  # sort by date
+
 def bug_reports():
     st.header('Bug reports')
     bugs = db.get_all_bugs()
+    show_statistics(bugs)
     if not bugs:
         st.info("No saved bugs yet.")
         return
-   query = st.text_input("Search descriptions")
+    show_priorities()
+    query = st.text_input("Search descriptions")
     severities = sorted({bug["severity"] for bug in bugs})  # severity levels
     categories = sorted({bug["category"] for bug in bugs})
     left, middle, right = st.columns(3)
@@ -145,6 +166,33 @@ def bug_reports():
     if st.button("Delete bug report", disabled=not confirm) and confirm:  # same as enabled=confirm
         db.delete_bug(bug_id)
         st.rerun()
+# block for ai sorting of open bugs
+def show_priorities():
+    bugs = db.get_open_bugs()  
+    if not bugs:
+        return 
+    st.subheader("Fix priority")
+    ids = [bug["id"] for bug in bugs]
+    selected = st.multiselect(
+        "Open report IDs (up to 20)",
+        ids,
+        default=ids[:20],
+        max_selections=20, 
+    )
+    st.warning("AI Prioritization sends selected report summaries to Google Gemini and replaces the previous ranking.")
+    if st.button("AI Prioritization", disabled=not selected):
+        chosen = [bug for bug in bugs if bug["id"] in selected]
+        try:
+            ranking = ai.prioritize_bugs(chosen) # get sorted list of bugs from gemini
+            db.update_priorities(ranking, selected)
+            st.rerun()
+        except ValueError as error: 
+            st.error(str(error))
+    ranked = [bug for bug in bugs if bug["priority"] is not None]
+    ranked.sort(key=lambda bug: bug["priority"])
+    for bug in ranked:
+        st.text(f"{bug['priority']}. #{bug['id']} {bug['title']}")
+        st.text(bug["priority_reason"])
 page = st.sidebar.radio('Navigation', ['Code analysis', 'Bug analyzer', 'Bug reports'])#menu at left select 1 of 3 pages
 if page == 'Code analysis':
     code_analysis()
@@ -152,45 +200,3 @@ elif page == 'Bug analyzer':
     bug_analyzer()
 else:
     bug_reports()
-# ask ai to check ruff's findings and find logic problems
-def analyze_code(code, file_name, issues):
-    lines = len(code.splitlines())
-    if not code.strip():
-        raise ValueError("Choose a non-empty Python file.")
-    fields = ANALYSIS_FIELDS.copy() 
-    fields["title"] = TEXT
-    fields["description"] = TEXT
-    fields["line_number"] = {"type": "integer", "minimum": 1, "maximum": lines} 
-    result_fields = {
-        "findings": {"type": "array", "items": object_schema(fields), "maxItems": 10},
-    }
-    diagnostics = []
-    for number, issue in enumerate(issues[:10], start=1): 
-        diagnostics.append({
-            "number": number, 
-            "line": issue["line_number"],
-            "message": issue["description"], 
-        })
-    task = ANALYSIS_TASK + (
-        "Check the Python code. Report up to 10 additional logic bugs with valid line numbers. "
-        "Do not repeat Ruff findings. Return an empty findings list if there is no proof. "
-    )
-    if diagnostics:
-        review = ANALYSIS_FIELDS.copy()
-        review["number"] = {"type": "integer", "minimum": 1, "maximum": len(diagnostics)}
-        result_fields["reviews"] = {"type": "array", "items": object_schema(review)} 
-        task += "Assess each supplied Ruff diagnostic exactly once in reviews, using its number."
-    data = {"code": code, "ruff": diagnostics}
-    result = ask_gemini(task, data, object_schema(result_fields)) 
-    reviews = {}
-    for review in result.get("reviews", []):
-        number = review.pop("number")
-        if type(number) is not int or number in reviews:
-            raise ValueError("Invalid Ruff review number.")
-        reviews[number] = review 
-    if len(reviews) != len(diagnostics):
-        raise ValueError("Gemini skipped a Ruff finding. Please retry.")
-    for finding in result["findings"]:
-        finding["source"] = "Gemini"
-        finding["file_name"] = file_name
-    return reviews, result["findings"]

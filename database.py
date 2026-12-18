@@ -37,6 +37,7 @@ def create_database():
         """)
         columns = [row["name"] for row in connection.execute("PRAGMA table_info(bugs)")]
         if "priority_reason" not in columns:
+            # add column
             connection.execute("ALTER TABLE bugs ADD COLUMN priority_reason TEXT")
 def clear_priorities(connection):
     connection.execute("UPDATE bugs SET priority = NULL, priority_reason = NULL WHERE priority IS NOT NULL")
@@ -105,12 +106,13 @@ def delete_bug(bug_id):
             clear_priorities(connection)  # to avoid gaps after deletion
         connection.commit()
         return deleted == 1
+# get new top of bugs from ai with reqaosn
 def update_priorities(ranking, selected_ids):
     ids = [item["id"] for item in ranking]
     if not ids or sorted(ids) != sorted(set(selected_ids)):
         raise ValueError("The ranking must contain each selected report once.") 
     with closing(connect_database()) as connection: 
-        clear_priorities(connection)
+        clear_priorities(connection) # clear last rating
         for position, item in enumerate(ranking, start=1):
             cursor = connection.execute(
                 "UPDATE bugs SET priority = ?, priority_reason = ? WHERE id = ? AND status = 'Open'",
